@@ -1,0 +1,51 @@
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+
+# Large datasets and model checkpoints
+*.pkl
+*.pickle
+*.pth
+*.pt
+*.ckpt
+*.mat
+*.h5
+*.hdf5
+*.npy
+*.npz
+*.zip
+*.tar
+*.tar.gz
+*.tar.bz2
+*.7z
+*.rar
+
+# Experiment outputs
+outputs/
+real_deploy_results*/
+server_upload_package*/
+wandb/
+runs/
+logs/
+
+# LaTeX build artifacts
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+*.toc
+*.lof
+*.lot
+*.pdf
+
+# OS/editor
+.DS_Store
+Thumbs.db
+.vscode/

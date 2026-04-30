@@ -1,0 +1,27 @@
+\section{Experimental Setup}
+
+\subsection{Datasets}
+
+Experiments are conducted on Link11 and an RML2016 six-class subset. The Link11 dataset contains seven emitter classes, including E-2D, P-3C, and P-8A variants. The test split contains 12,600 samples. The RML2016 subset contains six modulation classes, i.e., 16QAM, 64QAM, 8PSK, BPSK, GMSK, and QPSK, with 4,200 test samples.
+
+\subsection{Models and Deployment}
+
+The edge model is Real ResNet20 and the cloud model is Complex ResNet50. The cloud model is deployed on a rented GPU server, while the edge client runs on a local computer. The cloud service exposes HTTP inference endpoints, and the edge client communicates with the cloud through an SSH tunnel during the real deployment experiment.
+
+\subsection{Baselines}
+
+The following baselines and variants are compared:
+\begin{itemize}
+    \item Pure cloud inference: all samples are uploaded to the cloud model.
+    \item Naive synchronous collaborative inference: low-confidence samples are uploaded synchronously without cross-batch aggregation.
+    \item Synchronous aggregated collaborative inference: low-confidence samples are aggregated before cloud upload, but the edge waits for cloud responses.
+    \item Asynchronous aggregated collaborative inference: low-confidence samples are aggregated and uploaded asynchronously.
+\end{itemize}
+
+\subsection{Metrics}
+
+We report overall accuracy, edge accuracy, cloud accuracy on uploaded samples, cloud invocation ratio, HTTP request count, total wall-clock time, average latency per sample, and speedup. Speedup is computed relative to either pure cloud inference or naive synchronous collaborative inference, depending on the comparison.
+
+\subsection{Additional Sensitivity Experiments}
+
+To further evaluate the robustness of the deployment design, two sensitivity experiments are considered. First, the cloud buffer size $B_c$ is varied to evaluate the effect of aggregation granularity on HTTP request count and wall-clock latency. A small $B_c$ reduces waiting time before upload but produces more HTTP requests, while a large $B_c$ reduces request frequency but may increase tail latency. Second, the maximum number of pending cloud requests $P$ is varied to evaluate the benefit and saturation point of asynchronous pipelining. These experiments help distinguish algorithmic offloading gains from deployment-level communication optimizations.

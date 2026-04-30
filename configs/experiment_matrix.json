@@ -1,0 +1,162 @@
+{
+  "default_args": {
+    "batch_size": 32,
+    "num_workers": 0,
+    "cloud_latency_ms": 10.0,
+    "bandwidth_mbps": 1000.0,
+    "image_size_mb": 0.005,
+    "context_window_size": 5,
+    "pipeline_workers": 2,
+    "cloud_batch_size": 32,
+    "initial_cloud_ratio": 0.01,
+    "target_cloud_ratio": 0.03,
+    "calibration_batches": 5
+  },
+  "suites": {
+    "smoke": [
+      {
+        "name": "smoke_auto_context_online",
+        "datasets": ["link11"],
+        "num_batches": 20,
+        "args": ["--auto_calibrate", "--use_learned_threshold", "--enable_online_learning"]
+      }
+    ],
+    "main": [
+      {
+        "name": "main_ours_auto_context_online",
+        "datasets": ["rml2016", "link11", "radar"],
+        "args": ["--auto_calibrate", "--use_learned_threshold", "--enable_online_learning"]
+      }
+    ],
+    "threshold": [
+      {
+        "name": "threshold_fixed_sweep",
+        "datasets": ["rml2016", "link11", "radar"],
+        "args": [
+          "--no_auto_calibrate",
+          "--disable_learned_threshold",
+          "--disable_online_learning",
+          "--thresholds",
+          "0.30,0.50,0.70,0.80,0.90,0.95"
+        ]
+      }
+    ],
+    "ablation": [
+      {
+        "name": "ablation_A0_fixed_threshold",
+        "datasets": ["rml2016", "link11"],
+        "args": [
+          "--no_auto_calibrate",
+          "--disable_learned_threshold",
+          "--disable_online_learning",
+          "--thresholds",
+          "0.80"
+        ]
+      },
+      {
+        "name": "ablation_A1_autocalib_only",
+        "datasets": ["rml2016", "link11"],
+        "args": ["--auto_calibrate", "--disable_learned_threshold", "--disable_online_learning"]
+      },
+      {
+        "name": "ablation_A2_learned_no_online",
+        "datasets": ["rml2016", "link11"],
+        "args": ["--auto_calibrate", "--use_learned_threshold", "--disable_online_learning"]
+      },
+      {
+        "name": "ablation_A3_learned_online",
+        "datasets": ["rml2016", "link11"],
+        "args": ["--auto_calibrate", "--use_learned_threshold", "--enable_online_learning"]
+      },
+      {
+        "name": "ablation_A4_no_temporal_context",
+        "datasets": ["rml2016", "link11"],
+        "args": [
+          "--auto_calibrate",
+          "--disable_temporal_context",
+          "--use_learned_threshold",
+          "--enable_online_learning"
+        ]
+      }
+    ],
+    "network": [
+      {
+        "name": "network_latency_5ms",
+        "datasets": ["link11"],
+        "override_args": {"cloud_latency_ms": 5.0},
+        "args": ["--auto_calibrate", "--use_learned_threshold", "--enable_online_learning"]
+      },
+      {
+        "name": "network_latency_30ms",
+        "datasets": ["link11"],
+        "override_args": {"cloud_latency_ms": 30.0},
+        "args": ["--auto_calibrate", "--use_learned_threshold", "--enable_online_learning"]
+      },
+      {
+        "name": "network_latency_50ms",
+        "datasets": ["link11"],
+        "override_args": {"cloud_latency_ms": 50.0},
+        "args": ["--auto_calibrate", "--use_learned_threshold", "--enable_online_learning"]
+      },
+      {
+        "name": "network_bandwidth_10mbps",
+        "datasets": ["link11"],
+        "override_args": {"bandwidth_mbps": 10.0},
+        "args": ["--auto_calibrate", "--use_learned_threshold", "--enable_online_learning"]
+      },
+      {
+        "name": "network_bandwidth_100mbps",
+        "datasets": ["link11"],
+        "override_args": {"bandwidth_mbps": 100.0},
+        "args": ["--auto_calibrate", "--use_learned_threshold", "--enable_online_learning"]
+      }
+    ],
+    "budget": [
+      {
+        "name": "budget_cloud_ratio_1pct",
+        "datasets": ["link11"],
+        "override_args": {"target_cloud_ratio": 0.01},
+        "args": ["--auto_calibrate", "--use_learned_threshold", "--enable_online_learning"]
+      },
+      {
+        "name": "budget_cloud_ratio_5pct",
+        "datasets": ["link11"],
+        "override_args": {"target_cloud_ratio": 0.05},
+        "args": ["--auto_calibrate", "--use_learned_threshold", "--enable_online_learning"]
+      },
+      {
+        "name": "budget_cloud_ratio_10pct",
+        "datasets": ["link11"],
+        "override_args": {"target_cloud_ratio": 0.10},
+        "args": ["--auto_calibrate", "--use_learned_threshold", "--enable_online_learning"]
+      }
+    ],
+    "pipeline": [
+      {
+        "name": "pipeline_cloud_batch_1",
+        "datasets": ["link11"],
+        "override_args": {"cloud_batch_size": 1},
+        "args": ["--auto_calibrate", "--use_learned_threshold", "--enable_online_learning"]
+      },
+      {
+        "name": "pipeline_cloud_batch_16",
+        "datasets": ["link11"],
+        "override_args": {"cloud_batch_size": 16},
+        "args": ["--auto_calibrate", "--use_learned_threshold", "--enable_online_learning"]
+      },
+      {
+        "name": "pipeline_cloud_batch_64",
+        "datasets": ["link11"],
+        "override_args": {"cloud_batch_size": 64},
+        "args": ["--auto_calibrate", "--use_learned_threshold", "--enable_online_learning"]
+      },
+      {
+        "name": "pipeline_workers_4",
+        "datasets": ["link11"],
+        "override_args": {"pipeline_workers": 4},
+        "args": ["--auto_calibrate", "--use_learned_threshold", "--enable_online_learning"]
+      }
+    ]
+  }
+}
+
