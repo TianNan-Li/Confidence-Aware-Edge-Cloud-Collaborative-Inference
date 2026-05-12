@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+title: "Budget-Constrained Edge-Cloud Inference for Wireless Signal Sensing"
+message: "If you use this code, please cite the associated paper."
+type: software
+authors:
+  - family-names: Li
+    given-names: Haomin
+date-released: 2026-05-12
+license: MIT

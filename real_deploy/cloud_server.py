@@ -50,6 +50,7 @@ def health():
         {
             "ok": True,
             "dataset_type": STATE["dataset_type"],
+            "cloud_model_name": STATE["cloud_model_name"],
             "device": str(STATE["device"]),
             "num_classes": STATE["num_classes"],
         }
@@ -64,7 +65,10 @@ def infer():
     inputs = torch.from_numpy(arr).to(STATE["device"])
 
     with torch.no_grad():
-        prepared = STATE["system"].preprocess_for_cloud_model(inputs)
+        if STATE["dataset_type"] == "radioml" and STATE["cloud_model_name"] == "complex_cnn1d_radioml":
+            prepared = inputs
+        else:
+            prepared = STATE["system"].preprocess_for_cloud_model(inputs)
         logits = STATE["cloud_model"](prepared)
         preds = logits.argmax(dim=1)
         probs = torch.softmax(logits, dim=1)
@@ -85,13 +89,20 @@ def main():
     parser.add_argument("--dataset_type", required=True)
     parser.add_argument("--num_classes", type=int, required=True)
     parser.add_argument("--cloud_model_path", required=True)
+    parser.add_argument("--cloud_model_name", default=None)
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = parser.parse_args()
 
     device = torch.device(args.device)
-    model_name = f"complex_resnet50_{args.dataset_type}" if args.dataset_type != "ads" else "complex_resnet50_ads"
+    if args.dataset_type == "lora_rffi":
+        default_model_name = "real_cnn1d_lora_rffi"
+    elif args.dataset_type != "ads":
+        default_model_name = f"complex_resnet50_{args.dataset_type}"
+    else:
+        default_model_name = "complex_resnet50_ads"
+    model_name = args.cloud_model_name or default_model_name
     cloud_model = create_model_by_type(model_name, args.num_classes, args.dataset_type).to(device)
     state_dict = load_state_dict(args.cloud_model_path, device)
     cloud_model.load_state_dict(state_dict, strict=False)
@@ -109,6 +120,7 @@ def main():
     STATE.update(
         {
             "dataset_type": args.dataset_type,
+            "cloud_model_name": model_name,
             "num_classes": args.num_classes,
             "device": device,
             "cloud_model": cloud_model,
@@ -122,4 +134,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

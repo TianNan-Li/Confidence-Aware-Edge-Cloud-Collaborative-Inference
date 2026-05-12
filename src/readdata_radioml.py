@@ -52,7 +52,7 @@ class RadioMLDataset(Dataset):
         modulation_to_label = {mod: idx for idx, mod in enumerate(modulations)}
         self.num_classes = len(modulations)
         
-        print(f"✅ 数据加载完成")
+        print("[OK] 数据加载完成")
         print(f"   调制类型: {modulations}")
         print(f"   类别数: {self.num_classes}")
         print(f"   正在划分数据集...")
@@ -112,7 +112,7 @@ class RadioMLDataset(Dataset):
         gc.collect()
         
         # 打印信息
-        print(f"✅ {self.split} 数据集准备完成: {len(self.samples):,} 样本")
+        print(f"[OK] {self.split} 数据集准备完成: {len(self.samples):,} 样本")
         print(f"   (原始数据已释放，节省内存)")
     
     def __len__(self):
@@ -165,5 +165,4 @@ if __name__ == '__main__':
     print(f"  数据类型: {data.dtype}")
     print(f"  标签: {label}")
     
-    print("\n✅ 测试通过！")
-
+    print("\n[OK] 测试通过！")

@@ -118,7 +118,7 @@ def expand_suite(matrix, suite):
 
 def main():
     parser = argparse.ArgumentParser(description="Run paper experiments for edge_cloud_collaborative.py")
-    parser.add_argument("--suite", default="smoke", choices=["smoke", "main", "threshold", "ablation", "network", "budget", "pipeline", "all"])
+    parser.add_argument("--suite", default="smoke", choices=["smoke", "main", "threshold", "ablation", "routing", "network", "budget", "pipeline", "all"])
     parser.add_argument("--dataset", default=None, help="Run only one dataset key from configs/datasets.json")
     parser.add_argument("--project-root", default=str(DEFAULT_PROJECT_ROOT))
     parser.add_argument("--dry-run", action="store_true")

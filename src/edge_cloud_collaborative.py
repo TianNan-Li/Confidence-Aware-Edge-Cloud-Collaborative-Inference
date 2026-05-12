@@ -1,5 +1,6 @@
-边-云协同推理系统
 """
+边-云协同推理系统
+
 Context-Aware Collaborative Inference for Edge-Cloud Systems
 
 功能：
@@ -95,7 +96,9 @@ class EdgeCloudCollaborativeInference:
                  image_size_mb=0.1, context_window_size=5, use_temporal_context=True,
                  use_learned_threshold=True,
                  enable_pipeline=False, pipeline_workers=2,
-                 cloud_batch_size=32, target_cloud_ratio=0.05):
+                 cloud_batch_size=32, target_cloud_ratio=0.05,
+                 routing_score='confidence', routing_confidence_weight=0.5,
+                 routing_margin_weight=0.3, routing_entropy_weight=0.2):
         """
         初始化边-云协同推理系统
         
@@ -129,6 +132,12 @@ class EdgeCloudCollaborativeInference:
         self.target_cloud_ratio = target_cloud_ratio  # 目标云端调用率
         self.confidence_history = []
         self.history_lock = threading.Lock()  # 线程安全锁，用于保护confidence_history
+        self.routing_score = routing_score
+        self.routing_weights = self._normalize_routing_weights(
+            routing_confidence_weight,
+            routing_margin_weight,
+            routing_entropy_weight,
+        )
         
         # 流水线处理参数
         self.enable_pipeline = enable_pipeline
@@ -136,6 +145,16 @@ class EdgeCloudCollaborativeInference:
         self.cloud_batch_size = cloud_batch_size  # 云端批量累积大小
         
         # 模型复杂度信息（用于自动调整阈值）
+        self.input_length_map = {
+            'ads': 4096,
+            'radioml': 128,
+            'reii': 2000,
+            'radar': 500,
+            'rml2016': 600,
+            'link11': 1024,
+            'lora_rffi': 1024
+        }
+
         self.edge_params = sum(p.numel() for p in edge_model.parameters())
         self.cloud_params = sum(p.numel() for p in cloud_model.parameters())
         self.complexity_ratio = self.cloud_params / max(self.edge_params, 1)  # 云侧/边侧参数量比
@@ -166,7 +185,8 @@ class EdgeCloudCollaborativeInference:
             'reii': 2000,
             'radar': 500,
             'rml2016': 600,
-            'link11': 1024
+            'link11': 1024,
+            'lora_rffi': 1024
         }
         
         # 统计信息
@@ -195,7 +215,7 @@ class EdgeCloudCollaborativeInference:
         # 创建虚拟输入
         if self.dataset_type == 'rml2016':
             dummy_input = torch.randn(1, 600, dtype=torch.complex64, device=self.device)
-        elif self.dataset_type == 'link11':
+        elif self.dataset_type in ('link11', 'lora_rffi'):
             dummy_input = torch.randn(1, 1024, dtype=torch.complex64, device=self.device)
         else:
             input_length = self.input_length_map.get(self.dataset_type, 4096)
@@ -291,6 +311,44 @@ class EdgeCloudCollaborativeInference:
         probs = F.softmax(logits, dim=1)
         p_max, _ = torch.max(probs, dim=1)
         return p_max
+
+    def _normalize_routing_weights(self, confidence_weight: float, margin_weight: float,
+                                   entropy_weight: float) -> Tuple[float, float, float]:
+        weights = np.array([confidence_weight, margin_weight, entropy_weight], dtype=np.float32)
+        weights = np.maximum(weights, 0.0)
+        total = float(weights.sum())
+        if total <= 0:
+            return 1.0, 0.0, 0.0
+        weights = weights / total
+        return float(weights[0]), float(weights[1]), float(weights[2])
+
+    def compute_routing_score(self, logits: torch.Tensor) -> torch.Tensor:
+        """
+        Compute the edge reliability score used by the offloading policy.
+
+        The default score is the original max-softmax confidence. The optional
+        hybrid score combines max confidence, top-2 margin, and normalized
+        entropy certainty; higher scores are kept on the edge.
+        """
+        probs = F.softmax(logits, dim=1)
+        p_max, _ = torch.max(probs, dim=1)
+        if self.routing_score == 'confidence':
+            return p_max
+
+        if self.routing_score != 'hybrid':
+            raise ValueError(f"Unsupported routing_score: {self.routing_score}")
+
+        num_classes = probs.shape[1]
+        if num_classes <= 1:
+            return p_max
+
+        top2 = torch.topk(probs, k=2, dim=1).values
+        margin = top2[:, 0] - top2[:, 1]
+        entropy = -(probs * torch.log(probs.clamp_min(1e-12))).sum(dim=1)
+        entropy_certainty = 1.0 - entropy / np.log(num_classes)
+        w_conf, w_margin, w_entropy = self.routing_weights
+        score = (w_conf * p_max) + (w_margin * margin) + (w_entropy * entropy_certainty)
+        return torch.clamp(score, 0.0, 1.0)
     
     def preprocess_for_edge_model(self, inputs: torch.Tensor) -> torch.Tensor:
         """
@@ -424,6 +482,15 @@ class EdgeCloudCollaborativeInference:
             elif inputs.dim() == 3:
                 if inputs.shape[1] == 2:
                     inputs = torch.view_as_complex(torch.stack([inputs[:, 0], inputs[:, 1]], dim=-1))
+
+        # Link11 and LoRa RFFI teacher models reshape 1024-point complex
+        # vectors internally, so deployment should not convert them to 4D here.
+        if self.dataset_type in ('link11', 'lora_rffi') and inputs.dim() == 2:
+            if inputs.shape[1] > 1024:
+                inputs = inputs[:, :1024]
+            elif inputs.shape[1] < 1024:
+                inputs = torch.nn.functional.pad(inputs, (0, 1024 - inputs.shape[1]), mode='constant', value=0)
+            return inputs
         
         # 确定目标2D尺寸（根据数据集类型）
         target_length = self.input_length_map.get(self.dataset_type, 4096)
@@ -922,6 +989,8 @@ class EdgeCloudCollaborativeInference:
         
         # 转换为列表便于逐样本处理
         batch_confidences = confidences.cpu().tolist()
+        routing_scores = self.compute_routing_score(logits_edge)
+        batch_routing_scores = routing_scores.cpu().tolist()
         batch_preds = preds_edge.cpu().tolist()
         batch_targets = targets.cpu().tolist()
         
@@ -937,6 +1006,7 @@ class EdgeCloudCollaborativeInference:
         
         for i in range(batch_size):
             sample_confidence = batch_confidences[i]
+            sample_routing_score = batch_routing_scores[i]
             
             # 构建当前样本的上下文：历史置信度 + 当前批次前面样本的置信度
             context_confidences = history_before_batch + current_batch_confidences
@@ -951,7 +1021,7 @@ class EdgeCloudCollaborativeInference:
             results['confidences'].append(sample_confidence)
             
             # 路由决策：比较置信度与动态阈值
-            if sample_confidence >= sample_threshold:
+            if sample_routing_score >= sample_threshold:
                 # 置信度 >= 阈值：边侧处理
                 edge_indices.append(i)
                 results['sources'].append('edge')
@@ -962,7 +1032,7 @@ class EdgeCloudCollaborativeInference:
             
             # 无论边侧还是云侧，都将置信度加入当前批次历史
             # 为后续样本的阈值调整提供参考
-            current_batch_confidences.append(sample_confidence)
+            current_batch_confidences.append(sample_routing_score)
         
         # 记录最后一个样本的阈值（用于统计）
         if results['adjusted_thresholds']:
@@ -970,7 +1040,7 @@ class EdgeCloudCollaborativeInference:
         
         # 更新全局历史置信度
         with self.history_lock:
-            self.confidence_history.extend(batch_confidences)
+            self.confidence_history.extend(batch_routing_scores)
         
         # ========== 第三步：处理边侧样本 ==========
         if len(edge_indices) > 0:
@@ -1092,7 +1162,7 @@ class EdgeCloudCollaborativeInference:
                 
                 # 边侧推理获取置信度
                 logits, _, _ = self.edge_inference(inputs)
-                confidences = self.compute_confidence(logits)
+                confidences = self.compute_routing_score(logits)
                 all_confidences.extend(confidences.cpu().tolist())
         
         if len(all_confidences) == 0:
@@ -1209,7 +1279,8 @@ class EdgeCloudCollaborativeInference:
             'pipeline_overlap_time': [],
             'online_learning_updates': 0,
             'cloud_batch_calls': 0,
-            'transmission_time_hidden': 0  # 被隐藏的传输时间
+            'transmission_time_hidden': 0,  # 被隐藏的传输时间
+            'routing_scores': []
         }
         self.confidence_history = []
         
@@ -1298,20 +1369,22 @@ class EdgeCloudCollaborativeInference:
                 edge_start = time.time()
                 logits_edge, preds_edge, edge_time = self.edge_inference(inputs)
                 confidences = self.compute_confidence(logits_edge)
+                routing_scores = self.compute_routing_score(logits_edge)
                 
                 batch_confidences = confidences.cpu().tolist()
+                batch_routing_scores = routing_scores.cpu().tolist()
                 with self.history_lock:
-                    self.confidence_history.extend(batch_confidences)
+                    self.confidence_history.extend(batch_routing_scores)
                 
                 # ========== 阶段2: 路由决策 ==========
                 with self.history_lock:
-                    history_len_before = len(self.confidence_history) - len(batch_confidences)
+                    history_len_before = len(self.confidence_history) - len(batch_routing_scores)
                     history_confidences = self.confidence_history[:history_len_before]
                 
                 # 使用可学习网络计算动态阈值
                 adjusted_threshold = self.get_adjusted_threshold_learned(threshold, history_confidences if len(history_confidences) > 0 else None)
                 
-                cloud_mask = confidences < adjusted_threshold
+                cloud_mask = routing_scores < adjusted_threshold
                 edge_mask = ~cloud_mask
                 
                 cloud_indices = torch.where(cloud_mask)[0].cpu().tolist()
@@ -1410,6 +1483,7 @@ class EdgeCloudCollaborativeInference:
                 # 记录时间和置信度
                 self.stats['edge_inference_time'].append(edge_time)
                 self.stats['confidences'].extend(batch_confidences)
+                self.stats['routing_scores'].extend(batch_routing_scores)
                 
                 batch_count += 1
                 
@@ -1494,6 +1568,7 @@ class EdgeCloudCollaborativeInference:
         avg_edge_time_batch = np.mean(self.stats['edge_inference_time']) if self.stats['edge_inference_time'] else 0
         avg_cloud_time_batch = np.mean(self.stats['cloud_inference_time']) if self.stats['cloud_inference_time'] else 0
         avg_overlap_time = np.mean(self.stats['pipeline_overlap_time']) if self.stats['pipeline_overlap_time'] else 0
+        avg_routing_score = np.mean(self.stats['routing_scores']) if self.stats.get('routing_scores') else 0
         
         # 实际流水线时间（考虑重叠）
         total_pipeline_time = (pipeline_end_time - pipeline_start_time) * 1000  # ms
@@ -1551,6 +1626,8 @@ class EdgeCloudCollaborativeInference:
             'speedup_ratio': speedup_ratio,
             'speedup_percentage': (1 - 1/speedup_ratio) * 100 if speedup_ratio > 1 else 0,
             'total_samples': total_samples,
+            'routing_score': self.routing_score,
+            'avg_routing_score': avg_routing_score,
             # 流水线特有指标
             'pipeline_mode': True,
             'pipeline_total_time_ms': total_pipeline_time,
@@ -1589,7 +1666,7 @@ def main():
     
     # 数据集类型
     parser.add_argument('--dataset_type', type=str, default='ads',
-                        choices=['ads', 'radioml', 'reii', 'radar', 'rml2016', 'link11'],
+                        choices=['ads', 'radioml', 'reii', 'radar', 'rml2016', 'link11', 'lora_rffi'],
                         help='数据集类型 (default: ads)')
     
     # 模型路径
@@ -1680,6 +1757,15 @@ def main():
                         help='流水线线程池工作线程数 (default: 2)')
     parser.add_argument('--cloud_batch_size', type=int, default=32,
                         help='云端批量累积大小，累积到此数量才触发云端推理，提高GPU利用率 (default: 32)')
+    parser.add_argument('--routing_score', type=str, default='confidence',
+                        choices=['confidence', 'hybrid'],
+                        help='Score used for edge/cloud routing. confidence preserves the original max-softmax rule; hybrid combines confidence, margin, and entropy certainty.')
+    parser.add_argument('--routing_confidence_weight', type=float, default=0.5,
+                        help='Hybrid routing weight for max-softmax confidence.')
+    parser.add_argument('--routing_margin_weight', type=float, default=0.3,
+                        help='Hybrid routing weight for top-2 probability margin.')
+    parser.add_argument('--routing_entropy_weight', type=float, default=0.2,
+                        help='Hybrid routing weight for entropy certainty.')
     
     # 保存路径
     parser.add_argument('--save_path', type=str, default='result_edge_cloud_collaborative',
@@ -1853,6 +1939,9 @@ def main():
             from readdata_link11 import Link11Dataset
             test_dataset = Link11Dataset(pkl_path=args.data_path, split='test',
                                         snr_range=snr_filter, seed=42)
+        elif args.dataset_type == 'lora_rffi':
+            from readdata_lora_rffi import LoRaRFFIDataset
+            test_dataset = LoRaRFFIDataset(args.data_path, split='test', seed=42)
         elif args.dataset_type == 'reii':
             from readdata_reii import REIIDataset
             test_dataset = REIIDataset(datapath=args.data_path, split='test', transform=None)
@@ -2170,7 +2259,11 @@ def main():
         enable_pipeline=True,  # 始终使用流水线模式
         pipeline_workers=args.pipeline_workers,
         cloud_batch_size=args.cloud_batch_size,
-        target_cloud_ratio=args.target_cloud_ratio  # 目标云端调用率
+        target_cloud_ratio=args.target_cloud_ratio,  # 目标云端调用率
+        routing_score=args.routing_score,
+        routing_confidence_weight=args.routing_confidence_weight,
+        routing_margin_weight=args.routing_margin_weight,
+        routing_entropy_weight=args.routing_entropy_weight
     )
     
     # 加载阈值网络权重（如果指定了路径且文件存在）
@@ -2202,10 +2295,10 @@ def main():
         print(f"\n测量实际推理延迟...")
         if args.dataset_type == 'rml2016':
             dummy_input = torch.randn(1, 600, dtype=torch.complex64, device=device)
-        elif args.dataset_type == 'link11':
+        elif args.dataset_type in ('link11', 'lora_rffi'):
             dummy_input = torch.randn(1, 1024, dtype=torch.complex64, device=device)
         else:
-            input_length_map = {'ads': 4096, 'radioml': 128, 'reii': 2000, 'radar': 500}
+            input_length_map = {'ads': 4096, 'radioml': 128, 'reii': 2000, 'radar': 500, 'rml2016': 600, 'lora_rffi': 1024}
             input_length = input_length_map.get(args.dataset_type, 4096)
             dummy_input = torch.randn(1, input_length, dtype=torch.complex64, device=device)
         
@@ -2350,7 +2443,11 @@ def main():
                 'confidence_thresholds': thresholds,
                 'cloud_latency_ms': args.cloud_latency_ms,
                 'bandwidth_mbps': args.bandwidth_mbps,
-                'image_size_mb': args.image_size_mb
+                'image_size_mb': args.image_size_mb,
+                'routing_score': args.routing_score,
+                'routing_confidence_weight': args.routing_confidence_weight,
+                'routing_margin_weight': args.routing_margin_weight,
+                'routing_entropy_weight': args.routing_entropy_weight
             }
         }, f, indent=2, ensure_ascii=False)
     

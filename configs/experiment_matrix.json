@@ -79,6 +79,36 @@
         ]
       }
     ],
+    "routing": [
+      {
+        "name": "routing_confidence_budget",
+        "datasets": ["rml2016", "link11"],
+        "args": [
+          "--auto_calibrate",
+          "--use_learned_threshold",
+          "--enable_online_learning",
+          "--routing_score",
+          "confidence"
+        ]
+      },
+      {
+        "name": "routing_hybrid_budget",
+        "datasets": ["rml2016", "link11"],
+        "args": [
+          "--auto_calibrate",
+          "--use_learned_threshold",
+          "--enable_online_learning",
+          "--routing_score",
+          "hybrid",
+          "--routing_confidence_weight",
+          "0.5",
+          "--routing_margin_weight",
+          "0.3",
+          "--routing_entropy_weight",
+          "0.2"
+        ]
+      }
+    ],
     "network": [
       {
         "name": "network_latency_5ms",
@@ -159,4 +189,3 @@
     ]
   }
 }
-

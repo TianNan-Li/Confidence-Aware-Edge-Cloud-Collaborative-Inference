@@ -1,0 +1,34 @@
+{
+  "radioml": {
+    "enabled": true,
+    "dataset_type": "radioml",
+    "data_path": "data/radioml/RML2016.10a_dict_optimized.pkl",
+    "num_classes": 11,
+    "radioml_snr_min": "10",
+    "radioml_snr_max": "18",
+    "edge_model_name": "real_cnn1d_radioml",
+    "cloud_model_name": "complex_cnn1d_radioml",
+    "edge_model_path": "weights/radioml_edge/client_001_kd_model.pth",
+    "cloud_model_path": "weights/radioml_cloud/pretrained_server_model.pth"
+  },
+  "link11": {
+    "enabled": false,
+    "dataset_type": "link11",
+    "data_path": "data/link11/link11_route_two_receivers_data.pkl",
+    "num_classes": 7,
+    "edge_model_name": "real_resnet20_link11",
+    "cloud_model_name": "complex_resnet50_link11",
+    "edge_model_path": "weights/link11_edge/client_001_kd_model.pth",
+    "cloud_model_path": "weights/link11_cloud/pretrained_server_model.pth"
+  },
+  "lora_rffi": {
+    "enabled": false,
+    "dataset_type": "lora_rffi",
+    "data_path": "data/lora_rffi_osu",
+    "num_classes": 5,
+    "edge_model_name": "tiny_cnn1d_lora_rffi",
+    "cloud_model_name": "real_resnet20_lora_rffi",
+    "edge_model_path": "weights/lora_edge/client_001_kd_model.pth",
+    "cloud_model_path": "weights/lora_cloud/pretrained_server_model.pth"
+  }
+}

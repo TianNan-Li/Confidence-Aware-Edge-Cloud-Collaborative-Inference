@@ -1,51 +1,49 @@
-__pycache__/
-*.pyc
-*.pyo
-*.pyd
-.pytest_cache/
-.mypy_cache/
+# Local data and trained artifacts
+data/
+weights/
+outputs/
+checkpoints/
+real_deploy_results*/
 
-# Large datasets and model checkpoints
-*.pkl
-*.pickle
+# Large binary artifacts
 *.pth
 *.pt
 *.ckpt
+*.pkl
+*.dat
 *.mat
-*.h5
-*.hdf5
 *.npy
 *.npz
+*.h5
 *.zip
 *.tar
 *.tar.gz
-*.tar.bz2
-*.7z
-*.rar
 
-# Experiment outputs
-outputs/
-real_deploy_results*/
-server_upload_package*/
-wandb/
-runs/
-logs/
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ipynb_checkpoints/
 
-# LaTeX build artifacts
+# Environment and local configuration
+.env
+.venv/
+venv/
+configs/datasets.json
+
+# Logs and generated documents
+*.log
 *.aux
 *.bbl
 *.blg
-*.fdb_latexmk
-*.fls
-*.log
 *.out
 *.synctex.gz
-*.toc
-*.lof
-*.lot
-*.pdf
+*.docx
 
 # OS/editor
 .DS_Store
 Thumbs.db
 .vscode/
+.idea/

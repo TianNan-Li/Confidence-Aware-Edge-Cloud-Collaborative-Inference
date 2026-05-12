@@ -41,9 +41,15 @@ def create_model_by_type(model_name, num_classes, dataset_type='ads'):
 
     if dataset_type == 'radioml':
         # RadioML数据集使用对应的复数ResNet50模型
-        if model_name == 'complex_resnet50_radioml':
+        if model_name == 'complex_cnn1d_radioml':
+            from model.complex_cnn1d_radioml import CombinedModel
+            return CombinedModel(num_classes=num_classes)
+        elif model_name == 'complex_resnet50_radioml':
             from model.complex_resnet50_radioml import CombinedModel
             return CombinedModel(num_classes=num_classes)
+        elif model_name == 'real_cnn1d_radioml':
+            from model.real_cnn1d_radioml import ResNet20Real
+            return ResNet20Real(num_classes=num_classes)
         else :
             from model.real_resnet20_radioml import ResNet20Real
             return ResNet20Real(num_classes=num_classes)
@@ -83,6 +89,23 @@ def create_model_by_type(model_name, num_classes, dataset_type='ads'):
         else:
             from model.real_resnet20_link11 import ResNet20Real
             return ResNet20Real(num_classes=num_classes)
+
+    elif dataset_type == 'lora_rffi':
+        if model_name in ('real_cnn1d_lora_rffi', 'lora_rffi_cloud_cnn'):
+            from model.real_cnn1d_lora_rffi import LoRaRFFICloudCNN
+            return LoRaRFFICloudCNN(num_classes=num_classes)
+        elif model_name in ('tiny_cnn1d_lora_rffi', 'lora_rffi_tiny_cnn'):
+            from model.real_cnn1d_lora_rffi import LoRaRFFITinyCNN
+            return LoRaRFFITinyCNN(num_classes=num_classes)
+        elif model_name in ('complex_resnet50_lora_rffi', 'complex_resnet50_link11'):
+            from model.complex_resnet50_link11 import ComplexResNet50Link11
+            return ComplexResNet50Link11(num_classes=num_classes)
+        elif model_name in ('real_resnet20_lora_rffi', 'real_resnet20_link11'):
+            from model.real_resnet20_link11 import ResNet20Real
+            return ResNet20Real(num_classes=num_classes)
+        else:
+            from model.real_cnn1d_lora_rffi import LoRaRFFICloudCNN
+            return LoRaRFFICloudCNN(num_classes=num_classes)
 
     else:
         # ADS数据集专用模型
@@ -293,6 +316,11 @@ def split_data_for_project(data_path, batch_size, num_workers, num_classes, num_
         full_test_dataset = Link11Dataset(pkl_path=data_path, split='test', seed=42,
                                           add_noise=add_noise, noise_type=noise_type,
                                           noise_snr_db=noise_snr_db, noise_factor=noise_factor)
+    elif dataset_type == 'lora_rffi':
+        from readdata_lora_rffi import LoRaRFFIDataset
+        full_train_dataset = LoRaRFFIDataset(data_path, split='train', seed=seed)
+        full_val_dataset = LoRaRFFIDataset(data_path, split='valid', seed=seed)
+        full_test_dataset = LoRaRFFIDataset(data_path, split='test', seed=seed)
     else:
         full_train_dataset = subDataset(datapath=data_path, split='train', transform=None, allowed_classes=None)
         full_val_dataset = subDataset(datapath=data_path, split='valid', transform=None, allowed_classes=None)
@@ -365,7 +393,7 @@ def split_data_for_project(data_path, batch_size, num_workers, num_classes, num_
     server_test_subset = Subset(full_test_dataset, server_test_indices)
     
     # RadioML 数据集使用 drop_last=True 避免 batch_size=1 导致 BatchNorm 报错
-    use_drop_last = (dataset_type == 'radioml' or dataset_type == 'radar' or dataset_type == 'rml2016' or dataset_type == 'link11')
+    use_drop_last = (dataset_type == 'radioml' or dataset_type == 'radar' or dataset_type == 'rml2016' or dataset_type == 'link11' or dataset_type == 'lora_rffi')
     
     server_train_loader = DataLoader(
         server_train_subset,
